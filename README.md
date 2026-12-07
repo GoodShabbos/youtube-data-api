@@ -37,10 +37,28 @@ curl -X POST "https://<your-worker>.workers.dev/search" \
   -d '{"context":{"client":{"clientName":"WEB","clientVersion":"2.20240101.00.00"}},"query":"shalsheles"}'
 ```
 
+## Video statistics
+
+`GET /stats?id=<videoId>` returns exact view and like counts (the full numbers,
+not "19M"):
+
+```bash
+curl "https://<your-worker>.workers.dev/stats?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
+```
+
+```json
+{"videoId":"dQw4w9WgXcQ","title":"Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)","channel":"Rick Astley","views":1844675338,"likes":19531660,"fetchedAt":"2026-12-07T19:30:00.000Z"}
+```
+
+Counts are what YouTube shows at that moment, so views can lag by a few
+hours. Dislike counts are not public. `likes` is `null` if the owner has
+hidden them.
+
 | Status | Meaning |
 |--------|---------|
 | 403 | missing or wrong `x-relay-key` |
 | 404 | endpoint isn't search/browse/next |
-| 405 | method wasn't POST |
-| 400 / 413 | body isn't JSON, or is over 64 KiB |
+| 405 | wrong method (POST for search/browse/next, GET for stats) |
+| 400 | body isn't JSON, or bad `id` for stats |
+| 413 | body is over 64 KiB |
 | 502 | YouTube couldn't be reached |
