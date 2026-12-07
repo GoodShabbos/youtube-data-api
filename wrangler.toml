@@ -2,16 +2,19 @@ name = "yt-relay"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
-# --- New-upload monitoring (optional) ---
-# Check watched channels every 15 minutes.
+# --- New-upload monitoring and view tracking (optional) ---
+# Runs every 15 minutes.
 [triggers]
 crons = ["*/15 * * * *"]
 
-# Channels to watch: UC... ids or @handles, comma-separated.
 [vars]
+# Channels to watch for new uploads: UC... ids or @handles, comma-separated.
 WATCH_CHANNELS = ""
+# Videos whose views/likes/live viewers are recorded on every check, for
+# /history. Video ids, comma-separated.
+TRACK_VIDEOS = ""
 
-# Storage for which videos have been seen. Create it with:
+# Storage for seen uploads and view history. Create it with:
 #   npx wrangler kv namespace create SEEN
 # then paste the id it prints below and uncomment these lines.
 # [[kv_namespaces]]
