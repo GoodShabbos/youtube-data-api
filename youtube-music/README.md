@@ -31,6 +31,7 @@ address.
 | Recommended music (a radio of similar tracks) | `GET /up-next?id=VIDEO_ID` |
 | "You might also like" for a song | `GET /related?id=VIDEO_ID` |
 | Lyrics | `GET /lyrics?id=VIDEO_ID` |
+| Tempo, energy, danceability, key, mood | `GET /features?id=VIDEO_ID` or `?title=...&artist=...` |
 | Search suggestions / autocomplete | `GET /suggest?q=shalsh` |
 
 Artist ids start with `UC`; you'll find them in `/find` results (type
@@ -50,6 +51,13 @@ curl "$M/up-next?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
   ]
 }
 ```
+
+### Tempo, energy and danceability
+
+`/features` works the same as on the YouTube relay: it matches the song by
+name in [ReccoBeats](https://reccobeats.com), a free database, and returns
+tempo (BPM), energy, danceability, valence, key and more, with a `confidence`
+for the match. See the main README for details.
 
 ### Note on songs and albums
 
