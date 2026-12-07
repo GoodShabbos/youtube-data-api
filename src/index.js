@@ -8,6 +8,7 @@ import {
   videoStats, videoMetadata, comments, related, channelInfo, channelLive,
   playlist, suggest, captions, transcript, recordHistory, history,
 } from "./youtube.js";
+import { videoFeatures, featuresFor } from "./features.js";
 
 const UPSTREAM = "https://www.youtube.com/youtubei/v1/";
 const RAW = new Set(["search", "browse", "next"]);
@@ -67,6 +68,13 @@ const GET = {
     if (!id) return json({ error: "channel must be a UC... id, @handle or channel link that exists" }, 400);
     const feed = await latestUploads(id);
     return feed ? json(feed, 200) : json({ error: "channel not found" }, 404);
+  },
+  // GET /features?id=VIDEO_ID  or  /features?title=...&artist=...
+  features: (q) => {
+    if (q.get("title")) {
+      return featuresFor({ title: q.get("title").slice(0, 200), artist: q.get("artist")?.slice(0, 200) || null, durationSeconds: null, allowLow: q.get("loose") === "1" }).then(send);
+    }
+    return needVideo(q) ?? videoFeatures(q.get("id"), { loose: q.get("loose") === "1" }).then(send);
   },
   history: (q, env) => needVideo(q) ?? history(env, q.get("id")).then(send),
 };

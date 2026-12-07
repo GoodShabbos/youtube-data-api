@@ -34,6 +34,7 @@ below, `$W` is your worker's address, e.g. `https://yt-relay.<you>.workers.dev`.
 |----------|---------|
 | Upload date, duration, category, description, keywords, thumbnails | `GET /video?id=VIDEO_ID` |
 | Exact view and like counts, comment count, live viewers | `GET /stats?id=VIDEO_ID` |
+| Tempo, energy, danceability, key, mood | `GET /features?id=VIDEO_ID` |
 | Comments (top or newest), and replies | `GET /comments?id=VIDEO_ID&sort=top\|newest` |
 | Related / recommended videos | `GET /related?id=VIDEO_ID` |
 | Captions: which languages exist | `GET /captions?id=VIDEO_ID` |
@@ -98,6 +99,42 @@ answers from the watch page instead, with fewer fields: `partial` is `true`,
 - **For a live stream**, `liveViewers` is the exact number watching right
   now, and `views` is `null`.
 - **Dislikes** aren't public, so they can't be returned.
+
+### Tempo, energy and danceability — `/features`
+
+YouTube has no audio data, so `/features` works out the artist and song from
+the video's title and channel, finds that song in
+[ReccoBeats](https://reccobeats.com) (a free music database, no key needed),
+and returns its audio features:
+
+```bash
+curl "$W/features?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
+```
+
+```json
+{
+  "videoId": "dQw4w9WgXcQ",
+  "searchedFor": { "artist": "Rick Astley", "title": "Never Gonna Give You Up", "durationSeconds": 213 },
+  "match": { "title": "Never Gonna Give You Up", "artists": ["Rick Astley"], "durationSeconds": 214, "isrc": "GBARL9300135", "confidence": "high" },
+  "features": {
+    "tempo": 113.3, "energy": 0.939, "danceability": 0.721, "valence": 0.914,
+    "acousticness": 0.115, "instrumentalness": 0.00004, "speechiness": 0.0376,
+    "liveness": 0.108, "loudness": -11.823, "key": "G♯/A♭", "mode": "major"
+  }
+}
+```
+
+- `tempo` is in beats per minute. `energy`, `danceability`, `valence`
+  (how happy it sounds) and the others run from 0 to 1. `loudness` is in dB.
+- `confidence` says how sure the match is: `high` means the title, artist and
+  length all agree, and `medium` means the title and artist agree.
+- If only the title matches, a different artist's song, you get a `404` with
+  the `bestGuess`, so you never silently get the wrong song's data. Add
+  `&loose=1` to accept it anyway.
+- You can also ask by name: `/features?title=The Man From Vilna&artist=Abie Rotenberg`.
+- Non-songs (talks, ambience streams) and songs ReccoBeats doesn't know
+  return `404`. Coverage of Jewish music is partial: in testing, Abie
+  Rotenberg and Shulem were found, and many others weren't.
 
 ### Comments — `/comments`
 

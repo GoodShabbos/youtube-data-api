@@ -2,6 +2,7 @@
 // Requires the secret RELAY_KEY (set with: wrangler secret put RELAY_KEY).
 
 import { json as jsonOf, VIDEO_ID } from "../../src/lib.js";
+import { videoFeatures, featuresFor } from "../../src/features.js";
 import { artist, album, upNext, relatedMusic, lyrics, suggest, search } from "./music.js";
 
 const BROWSE_ID = /^[A-Za-z0-9_-]{10,80}$/;
@@ -15,6 +16,12 @@ const GET = {
   "up-next": (q) => needVideo(q) ?? upNext(q.get("id")).then(send),
   related: (q) => needVideo(q) ?? relatedMusic(q.get("id")).then(send),
   lyrics: (q) => needVideo(q) ?? lyrics(q.get("id")).then(send),
+  features: (q) => {
+    if (q.get("title")) {
+      return featuresFor({ title: q.get("title").slice(0, 200), artist: q.get("artist")?.slice(0, 200) || null, durationSeconds: null, allowLow: q.get("loose") === "1" }).then(send);
+    }
+    return needVideo(q) ?? videoFeatures(q.get("id"), { loose: q.get("loose") === "1" }).then(send);
+  },
   suggest: (q) => {
     const s = (q.get("q") || "").trim();
     if (!s || s.length > 200) return jsonOf({ error: "q is required (up to 200 characters)" }, 400);
