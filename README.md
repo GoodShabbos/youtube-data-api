@@ -23,6 +23,11 @@ For local dev, put `RELAY_KEY=...` in `.dev.vars` (git-ignored) and run `npm run
 A separate relay for YouTube Music (`music.youtube.com`) is in
 [`youtube-music/`](youtube-music/). Deploy it the same way from inside that folder.
 
+## Spotify
+
+A relay for the official Spotify Web API is in [`spotify/`](spotify/).
+It needs a Spotify developer Client ID and Secret; see its README.
+
 ## Usage
 
 ```bash
