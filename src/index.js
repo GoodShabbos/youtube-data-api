@@ -1,6 +1,8 @@
 // Cloudflare Worker: authenticated relay for a few YouTube endpoints.
 // Requires the secret RELAY_KEY (set with: wrangler secret put RELAY_KEY).
 
+import { resolveChannel, latestUploads, checkUploads } from "./uploads.js";
+
 const UPSTREAM = "https://www.youtube.com/youtubei/v1/";
 const ALLOWED = new Set(["search", "browse", "next"]);
 const MAX_BODY = 64 * 1024; // 64 KiB
@@ -167,6 +169,11 @@ function safeEqual(a, b) {
 }
 
 export default {
+  // Runs on the cron schedule in wrangler.toml.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkUploads(env));
+  },
+
   async fetch(req, env) {
     if (!env.RELAY_KEY) return json({ error: "server not configured" }, 500);
     const key = req.headers.get("x-relay-key") || "";
@@ -174,6 +181,29 @@ export default {
 
     const url = new URL(req.url);
     const ep = url.pathname.replace(/^\/+|\/+$/g, "");
+
+    // GET /uploads?channel=UC...|@handle -> latest uploads, newest first.
+    if (ep === "uploads") {
+      if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
+      try {
+        const id = await resolveChannel(url.searchParams.get("channel"));
+        if (!id) return json({ error: "channel must be a UC... id, @handle or channel URL that exists" }, 400);
+        const feed = await latestUploads(id);
+        return feed ? json(feed, 200) : json({ error: "channel not found" }, 404);
+      } catch {
+        return json({ error: "upstream request failed" }, 502);
+      }
+    }
+
+    // POST /uploads/check -> run the new-upload check now (same as the schedule).
+    if (ep === "uploads/check") {
+      if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+      try {
+        return json(await checkUploads(env), 200);
+      } catch (err) {
+        return json({ error: String(err.message || err) }, 500);
+      }
+    }
 
     // GET /stats?id=VIDEO_ID -> exact view and like counts.
     // GET /video?id=VIDEO_ID -> full metadata (includes the same counts).

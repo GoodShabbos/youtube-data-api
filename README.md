@@ -37,6 +37,71 @@ curl -X POST "https://<your-worker>.workers.dev/search" \
   -d '{"context":{"client":{"clientName":"WEB","clientVersion":"2.20240101.00.00"}},"query":"shalsheles"}'
 ```
 
+## New uploads
+
+### Latest uploads for a channel
+
+`GET /uploads?channel=<channel>` returns a channel's 15 most recent uploads,
+newest first. `channel` can be a channel id (`UC...`), an `@handle`, or a
+channel link.
+
+```bash
+curl "https://<your-worker>.workers.dev/uploads?channel=@RickAstleyYT" -H "x-relay-key: $RELAY_KEY"
+```
+
+```json
+{
+  "channel": { "id": "UCuAXFkgsw1L7xaCfnd5JJOw", "name": "Rick Astley", "url": "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw" },
+  "videos": [
+    {
+      "videoId": "685V77JiHCg",
+      "title": "It's beginning to swing a lot like Christmas… ✨ - Team Rick",
+      "url": "https://www.youtube.com/shorts/685V77JiHCg",
+      "isShort": true,
+      "published": "2026-12-03T14:32:58+00:00",
+      "updated": "2026-12-04T09:27:04+00:00",
+      "thumbnail": "https://i3.ytimg.com/vi/685V77JiHCg/hqdefault.jpg",
+      "description": "",
+      "views": 11514
+    }
+  ]
+}
+```
+
+`views` here is rounded by YouTube; use `/stats` for the exact count.
+
+### Get notified when a channel uploads
+
+The worker can check a list of channels every 15 minutes and send a message
+to a webhook when something new appears.
+
+1. Create storage for the videos it has already seen:
+
+   ```bash
+   npx wrangler kv namespace create SEEN
+   ```
+
+   Paste the id it prints into the `[[kv_namespaces]]` block in
+   `wrangler.toml` and uncomment it.
+2. Put the channels in `WATCH_CHANNELS` in `wrangler.toml`, comma-separated,
+   e.g. `WATCH_CHANNELS = "@RickAstleyYT, UCLp8RBhQHu9wSsq62j_Md6A"`.
+3. Set where notifications go:
+
+   ```bash
+   npx wrangler secret put WEBHOOK_URL
+   ```
+
+   A Discord webhook link gets a ready-to-read chat message. Any other link
+   gets JSON: `{"event":"new_uploads","channel":{...},"videos":[...]}`, with
+   videos oldest first.
+4. `npm run deploy`
+
+The first check of each channel only records what's already there, so you
+aren't sent its old videos. To run a check straight away instead of waiting,
+call `POST /uploads/check` with your key; it returns what it found.
+
+To change how often it checks, edit `crons` in `wrangler.toml`.
+
 ## Video metadata
 
 `GET /video?id=<videoId>` returns everything about one video: title,
@@ -97,7 +162,7 @@ hidden them.
 |--------|---------|
 | 403 | missing or wrong `x-relay-key` |
 | 404 | endpoint isn't search/browse/next |
-| 405 | wrong method (POST for search/browse/next, GET for stats/video) |
-| 400 | body isn't JSON, or bad `id` for stats/video |
+| 405 | wrong method (POST for search/browse/next and uploads/check, GET for stats/video/uploads) |
+| 400 | body isn't JSON, bad `id` for stats/video, or unknown `channel` for uploads |
 | 413 | body is over 64 KiB |
 | 502 | YouTube couldn't be reached |
