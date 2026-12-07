@@ -1,7 +1,7 @@
 # yt-relay
 
-A small Cloudflare Worker that relays requests to three YouTube Music
-endpoints (`search`, `browse`, `next`) for a personal music site. Only
+A small Cloudflare Worker that relays requests to three YouTube
+endpoints (`search`, `browse`, `next`) for a personal site. Only
 callers who send the shared secret can use it.
 
 > This relay uses YouTube's unofficial internal API. It is not the official
@@ -18,13 +18,18 @@ npm run deploy
 
 For local dev, put `RELAY_KEY=...` in `.dev.vars` (git-ignored) and run `npm run dev`.
 
+## YouTube Music
+
+A separate relay for YouTube Music (`music.youtube.com`) is in
+[`youtube-music/`](youtube-music/). Deploy it the same way from inside that folder.
+
 ## Usage
 
 ```bash
 curl -X POST "https://<your-worker>.workers.dev/search" \
   -H "x-relay-key: $RELAY_KEY" \
   -H "content-type: application/json" \
-  -d '{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240101.01.00"}},"query":"shalsheles"}'
+  -d '{"context":{"client":{"clientName":"WEB","clientVersion":"2.20240101.00.00"}},"query":"shalsheles"}'
 ```
 
 | Status | Meaning |

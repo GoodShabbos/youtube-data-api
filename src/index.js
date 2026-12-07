@@ -1,7 +1,7 @@
-// Cloudflare Worker: authenticated relay for a few YouTube Music endpoints.
+// Cloudflare Worker: authenticated relay for a few YouTube endpoints.
 // Requires the secret RELAY_KEY (set with: wrangler secret put RELAY_KEY).
 
-const UPSTREAM = "https://music.youtube.com/youtubei/v1/";
+const UPSTREAM = "https://www.youtube.com/youtubei/v1/";
 const ALLOWED = new Set(["search", "browse", "next"]);
 const MAX_BODY = 64 * 1024; // 64 KiB
 
@@ -53,7 +53,7 @@ export default {
         headers: {
           "content-type": "application/json",
           "user-agent": "jewishmusicplayer/0.1 (personal music site)",
-          origin: "https://music.youtube.com",
+          origin: "https://www.youtube.com",
         },
       });
       return new Response(r.body, {
