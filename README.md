@@ -1,12 +1,19 @@
 # yt-relay
 
-A small Cloudflare Worker that relays requests to three YouTube
-endpoints (`search`, `browse`, `next`) for a personal site. Only
-callers who send the shared secret can use it.
+Small Cloudflare Workers that give a personal site read-only access to YouTube
+and YouTube Music data: video details and statistics, comments, channels,
+playlists, live streams, new-upload alerts, artists, albums, lyrics and more.
+Only callers who send the shared secret (`x-relay-key`) can use them.
 
-> This relay uses YouTube's unofficial internal API. It is not the official
-> YouTube Data API, it can break without warning, and you are responsible for
-> following YouTube's Terms of Service. YouTube still applies its own limits.
+| Folder | What it talks to |
+|--------|------------------|
+| `/` (this folder) | YouTube (`www.youtube.com`) |
+| [`youtube-music/`](youtube-music/) | YouTube Music (`music.youtube.com`) |
+| [`spotify/`](spotify/) | the official Spotify Web API (needs a free Spotify developer app) |
+
+> These relays use YouTube's unofficial internal API, not the official
+> YouTube Data API. It can change without warning, YouTube still applies its
+> own limits, and you are responsible for following YouTube's Terms of Service.
 
 ## Setup
 
@@ -18,86 +25,174 @@ npm run deploy
 
 For local dev, put `RELAY_KEY=...` in `.dev.vars` (git-ignored) and run `npm run dev`.
 
-## YouTube Music
+Every request needs the header `x-relay-key: <your key>`. In the examples
+below, `$W` is your worker's address, e.g. `https://yt-relay.<you>.workers.dev`.
 
-A separate relay for YouTube Music (`music.youtube.com`) is in
-[`youtube-music/`](youtube-music/). Deploy it the same way from inside that folder.
+## What you can get
 
-## Spotify
+| You want | Request |
+|----------|---------|
+| Upload date, duration, category, description, keywords, thumbnails | `GET /video?id=VIDEO_ID` |
+| Exact view and like counts, comment count, live viewers | `GET /stats?id=VIDEO_ID` |
+| Comments (top or newest), and replies | `GET /comments?id=VIDEO_ID&sort=top\|newest` |
+| Related / recommended videos | `GET /related?id=VIDEO_ID` |
+| Captions: which languages exist | `GET /captions?id=VIDEO_ID` |
+| Transcript | `GET /transcript?id=VIDEO_ID&lang=en&format=json\|text` |
+| Channel subscribers and statistics | `GET /channel?channel=@handle` |
+| Live now, upcoming and past streams | `GET /live?channel=@handle` |
+| A channel's latest uploads | `GET /uploads?channel=@handle` |
+| Alerts when a channel uploads | schedule + webhook, see [New-upload alerts](#new-upload-alerts) |
+| A playlist and its videos | `GET /playlist?id=PLAYLIST_ID` |
+| Search suggestions / autocomplete | `GET /suggest?q=shalsh` |
+| Views over time (real-time tracking) | `GET /history?id=VIDEO_ID`, see [View tracking](#view-tracking) |
+| Artist, album, recommended music, lyrics, music suggestions | the [YouTube Music relay](youtube-music/) |
 
-A relay for the official Spotify Web API is in [`spotify/`](spotify/).
-It needs a Spotify developer Client ID and Secret; see its README.
+Wherever a request takes `channel`, you can give a channel id (`UC...`), an
+`@handle` or a channel link.
 
-## Usage
+Results that have more pages include a `continuation` value. Pass it back as
+`?continuation=...` on the same endpoint to get the next page.
+
+### Video details — `/video`
 
 ```bash
-curl -X POST "https://<your-worker>.workers.dev/search" \
-  -H "x-relay-key: $RELAY_KEY" \
-  -H "content-type: application/json" \
-  -d '{"context":{"client":{"clientName":"WEB","clientVersion":"2.20240101.00.00"}},"query":"shalsheles"}'
-```
-
-## Video metadata
-
-`GET /video?id=<videoId>` returns everything about one video: title,
-description, channel, duration, publish date, category, keywords, thumbnails,
-exact views and likes, live/private/unlisted flags and the embed URL.
-
-```bash
-curl "https://<your-worker>.workers.dev/video?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
+curl "$W/video?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
 ```
 
 ```json
 {
   "videoId": "dQw4w9WgXcQ",
-  "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
-  "description": "The official video for “Never Gonna Give You Up” by Rick Astley...",
   "channel": { "id": "UCuAXFkgsw1L7xaCfnd5JJOw", "name": "Rick Astley", "url": "http://www.youtube.com/@RickAstleyYT" },
-  "durationSeconds": 214,
+  "durationSeconds": 213,
   "publishDate": "2009-10-24T23:57:33-07:00",
+  "uploadDate": "2009-10-24T23:57:33-07:00",
   "category": "Music",
-  "keywords": ["rick astley", "..."],
-  "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
-  "views": 1844675338,
-  "likes": 19531659,
+  "views": 1844679342,
+  "likes": 19531677,
+  "commentsApprox": 2400000,
   "isLive": false,
-  "isUnlisted": false,
+  "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
   "embedUrl": "https://www.youtube.com/embed/dQw4w9WgXcQ"
 }
 ```
 
-(Shortened; the real response also has `thumbnails`, `uploadDate`,
-`isPrivate`, `isFamilySafe`, `availableCountries`, `playability` and `fetchedAt`.)
+(Shortened. The full response also has `description`, `keywords`,
+`thumbnails`, `liveStart`/`liveEnd` for streams, `isPrivate`, `isUnlisted`,
+`isFamilySafe`, `hasCaptions`, `availableCountries` and more.)
 
-Sometimes YouTube asks the server to "sign in to confirm you're not a bot".
-When that happens, `/video` still answers from the watch page, but with fewer
-fields: `partial` is `true`, `partialReason` says why, `durationSeconds` is
-`null` and `publishDate` is text like `"Apr 23, 2005"`. Views and likes stay
-exact either way.
+Sometimes YouTube asks the server to "confirm you're not a bot". `/video` then
+answers from the watch page instead, with fewer fields: `partial` is `true`,
+`durationSeconds` and `category` are missing, and `publishDate` is text such as
+`"Apr 23, 2005"`. Views and likes stay exact.
 
-## Video statistics
-
-`GET /stats?id=<videoId>` returns exact view and like counts (the full numbers,
-not "19M"):
-
-```bash
-curl "https://<your-worker>.workers.dev/stats?id=dQw4w9WgXcQ" -H "x-relay-key: $RELAY_KEY"
-```
+### Statistics — `/stats`
 
 ```json
-{"videoId":"dQw4w9WgXcQ","title":"Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)","channel":"Rick Astley","views":1844675338,"likes":19531660,"fetchedAt":"2026-12-07T19:30:00.000Z"}
+{ "videoId": "dQw4w9WgXcQ", "views": 1844679342, "likes": 19531677, "commentsText": "2.4M", "commentsApprox": 2400000, "isLive": false, "liveViewers": null }
 ```
 
-Counts are what YouTube shows at that moment, so views can lag by a few
-hours. Dislike counts are not public. `likes` is `null` if the owner has
-hidden them.
+- **Views and likes are exact**, not rounded.
+- **Comment counts are rounded** ("2.4M"). YouTube no longer shows the exact
+  number anywhere on its pages.
+- **For a live stream**, `liveViewers` is the exact number watching right
+  now, and `views` is `null`.
+- **Dislikes** aren't public, so they can't be returned.
+
+### Comments — `/comments`
+
+Returns 20 comments per page with text, author, likes, reply count, whether
+the creator hearted it, and a `repliesContinuation` for each comment that has
+replies. Pass that as `?continuation=` to read the replies.
+
+### Channels — `/channel`
+
+```json
+{
+  "channelId": "UCuAXFkgsw1L7xaCfnd5JJOw",
+  "name": "Rick Astley",
+  "handle": "@RickAstleyYT",
+  "subscribersText": "4.56M subscribers",
+  "subscribersApprox": 4560000,
+  "videoCount": 445,
+  "totalViews": 2615076286,
+  "joinedDate": "Feb 1, 2015",
+  "country": "United Kingdom",
+  "links": [{ "title": "Website", "link": "rickastley.co.uk" }]
+}
+```
+
+Subscriber counts are rounded by YouTube itself (since 2019 not even the
+official API gives exact numbers). Total views and video count are exact.
+
+### Live streams — `/live`
+
+Splits a channel's Live tab into `live` (on air now, with viewer counts),
+`upcoming` (scheduled) and `past`.
+
+### Captions and transcripts — `/captions`, `/transcript`
+
+These ask YouTube for a video's caption tracks and download one. **YouTube
+often refuses this from servers**, asking for proof that a real browser is
+playing the video. When that happens you get a `503` with
+`"error": "captions unavailable"` and YouTube's reason. That doesn't mean the
+video has no captions. During testing YouTube refused every caption request,
+so these two have not been seen working.
+
+### New-upload alerts
+
+`GET /uploads?channel=@handle` returns the 15 newest uploads, newest first
+(from YouTube's public channel feed).
+
+The worker can also check a list of channels every 15 minutes and send new
+uploads to a webhook:
+
+1. Create storage:
+
+   ```bash
+   npx wrangler kv namespace create SEEN
+   ```
+
+   Paste the id it prints into the `[[kv_namespaces]]` block in
+   `wrangler.toml` and uncomment it.
+2. Set `WATCH_CHANNELS` in `wrangler.toml`, e.g. `"@RickAstleyYT, @LofiGirl"`.
+3. Set where alerts go:
+
+   ```bash
+   npx wrangler secret put WEBHOOK_URL
+   ```
+
+   A Discord webhook link gets a ready-to-read message; any other link gets
+   JSON: `{"event":"new_uploads","channel":{...},"videos":[...]}`.
+4. `npm run deploy`
+
+The first check of a channel only records what's there, so old videos aren't
+sent. `POST /uploads/check` runs a check immediately.
+
+### View tracking
+
+List video ids in `TRACK_VIDEOS` in `wrangler.toml` (this uses the same `SEEN`
+storage as upload alerts). Every 15 minutes the worker records each video's
+views, likes and live viewers. `GET /history?id=VIDEO_ID` returns those points
+with a `viewsPerHour` rate between them. `POST /track/now` records a point
+straight away.
+
+YouTube updates public view counts in batches, so two points a few minutes
+apart can show the same number. Live viewer counts change continuously.
+
+### Raw relay
+
+`POST /search`, `/browse` and `/next` pass your own request body straight to
+YouTube's internal API, for anything not covered above.
+
+## Errors
 
 | Status | Meaning |
 |--------|---------|
+| 400 | a required value is missing or malformed (`id`, `channel`, `q`, or the body) |
 | 403 | missing or wrong `x-relay-key` |
-| 404 | endpoint isn't search/browse/next |
-| 405 | wrong method (POST for search/browse/next, GET for stats/video) |
-| 400 | body isn't JSON, or bad `id` for stats/video |
-| 413 | body is over 64 KiB |
-| 502 | YouTube couldn't be reached |
+| 404 | the video, channel or playlist doesn't exist or isn't available |
+| 405 | wrong method (most endpoints are GET; `/search`, `/browse`, `/next`, `/uploads/check` and `/track/now` are POST) |
+| 413 | body over 64 KiB (raw relay) |
+| 502 | YouTube couldn't be reached or answered with an error |
+| 503 | YouTube refused captions to the server, see above |
